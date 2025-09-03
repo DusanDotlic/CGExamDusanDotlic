@@ -57,8 +57,8 @@ public class Main {
                     "}\n";
 
     // ===== Tolerances / Steps =====
-    private static final float ROT_SNAP_EPS   = 15.0f;   // deg (for box/plate near-snap)
-    private static final float SCALE_SNAP_EPS = 0.50f;  // (for box/plate near-snap)
+    private static final float ROT_SNAP_EPS   = 5.0f;   // deg (for box/plate near-snap)
+    private static final float SCALE_SNAP_EPS = 0.12f;  // (for box/plate near-snap)
     private static final float ROT_STEP       = 5.0f;
     private static final float SCALE_STEP     = 0.08f;  // QoL
     private static final float SCALE_MIN      = 0.3f, SCALE_MAX = 3.0f;
@@ -99,8 +99,10 @@ public class Main {
         mainCam.getPosition().set(0f, 2.5f, 10.0f);
 
         // ---------- Slots (custom Eiffel layout) ----------
-        List<TargetSlot> slots = SlotLayout.eiffelV1();
+        int shapeIndex = 2; // 0=Pyramid, 1=Eiffel, 2=Parthenon
+        List<TargetSlot> slots = loadShapeByIndex(shapeIndex);
         int slotIndex = 0;
+
 
         // ---------- Ghost previews ----------
         List<Part> slotGhosts = buildGhosts(slots, meshBox, meshPlate, meshWedge);
@@ -357,6 +359,18 @@ public class Main {
             for (TargetSlot s : slots) if (s.snapped) completed++;
             hud.draw(window.getHandle(), completed, slots.size(), dt);
 
+            // Advance to next shape if user clicked [Next Shape] and all slots are complete
+            if (completed == slots.size() && hud.consumeNextRequested()) {
+                if (shapeIndex < 2) {
+                    shapeIndex++;
+                    slots = loadShapeByIndex(shapeIndex);
+                    slotIndex = 0;
+                    slotGhosts = buildGhosts(slots, meshBox, meshPlate, meshWedge);
+                } else {
+                    // Already at last shape (Eiffel) — stay; popup remains available
+                }
+            }
+
             if (window.isKeyPressed(GLFW.GLFW_KEY_ESCAPE)) window.requestClose();
             window.swapBuffers();
 
@@ -464,10 +478,11 @@ public class Main {
 
         Basis bp = basisFrom(Mp);
         Basis bg = basisFrom(Mg);
-        final float COS = 0.987f; // ~9°
+        final float COS = 0.978f; // ~12 degrees
+        float dotF = bp.fwd.x*bg.fwd.x + bp.fwd.y*bg.fwd.y + bp.fwd.z*bg.fwd.z; // signed forward alignment
         boolean dirOK = dotAbs(bp.right, bg.right) > COS &&
-                dotAbs(bp.up,    bg.up)    > COS &&
-                dotAbs(bp.fwd,   bg.fwd)   > COS;
+                 dotAbs(bp.up,    bg.up)    > COS &&
+                 dotF > COS; // require same facing; 180° flipped (dot=-1) fails
         boolean scaleOK = Math.abs(slot.placed.scale.x - slot.solutionScale) <= 0.15f;
         if (dirOK && scaleOK) { confirmSnap(slot); return true; }
 
@@ -539,7 +554,7 @@ public class Main {
         float rx = step5(rnd.nextFloat(-45f, 45f));
         float ry = step5(rnd.nextFloat(-45f, 45f));
         float rz = step5(rnd.nextFloat(-45f, 45f));
-        float s = slot.solutionScale * rnd.nextFloat(0.75f, 0.95f);
+        float s = slot.solutionScale * rnd.nextFloat(0.55f, 0.75f);
         s = step01(s);
         if (s >= slot.solutionScale) s = Math.max(slot.solutionScale - 0.1f, 0.3f);
         p.rotationDeg.set(rx, ry, rz);
@@ -618,4 +633,14 @@ public class Main {
             default:    return box;
         }
     }
+    // Load shape by index: 0 = Pyramid, 1 = Parthenon, 2 = Eiffel
+    private static java.util.List<TargetSlot> loadShapeByIndex(int idx) {
+        switch (idx) {
+            case 0: return layout.SlotLayout.pyramidGiza();
+            case 1: return layout.SlotLayout.eiffelV1();
+            default:
+            case 2: return layout.SlotLayout.parthenonAthens();
+        }
+    }
+
 }
